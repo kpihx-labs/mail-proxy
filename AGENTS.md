@@ -3,7 +3,7 @@
 ## Project
 
 Non-MCP CLI proxy for IMAP/SMTP mail. The full `mail-mcp` catalog (25 MCP tools) refactored into
-**36 flat `do` actions**, built on the exact ADN of `tick-proxy` (`$HOME/KpihX-Labs/tick_proxy`):
+**36 flat `do` actions**, built on the exact ADN of `tick-proxy` (`$HOME/Labs/KpihX-Labs/tick_proxy`):
 single binary, `do` + `admin` namespaces, `meta`+`data` envelope, docstring-driven `--help`,
 HITL web UI, autosave. **No Docker, no MCP transport, no daemon.**
 
@@ -102,8 +102,8 @@ make release      # check → git-push → uv-publish
 
 | Repo | Role |
 |------|------|
-| `$HOME/KpihX-Labs/tick_proxy/` | **ADN source** — CLI shape, `doc.py`, `hitl.py`, envelope, autosave, Makefile, registry |
-| `$HOME/KpihX-Labs/tg_proxy/` | **ADN origin** — the tg-proxy model tick-proxy itself follows |
+| `$HOME/Labs/KpihX-Labs/tick_proxy/` | **ADN source** — CLI shape, `doc.py`, `hitl.py`, envelope, autosave, Makefile, registry |
+| `$HOME/Labs/KpihX-Labs/tg_proxy/` | **ADN origin** — the tg-proxy model tick-proxy itself follows |
 | `$HOME/Work/AI/MCPs/mail_mcp/` | **Content source** — 25 tools, IMAP/SMTP core, response shapes. Keep as reference until parity, then archive. |
 
 ## Evolution Rules

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.1 - 2026-09-19
+
+- **Custom accounts no longer report as "missing credentials".** `admin status` and
+  `admin doctor` duplicated the credential logic of `admin auth status` but omitted the
+  `provider_type == "custom"` branch, so a Zimbra account (or any non-Google, non-Outlook
+  provider) was reported `configured: false`, tagged with the misleading
+  `Missing credentials, run 'mail-proxy admin auth login'.` hint, and dragged `healthy`
+  to `false` on an otherwise healthy install. Custom accounts store nothing on purpose:
+  the password is requested once on the first `do` action, then cached in the system
+  keyring for 20 minutes (`secrets.py`).
+- **Single source of truth for credential guidance.** New `_credentials_hint(account)`
+  helper plus the `CUSTOM_PASSWORD_HINT` / `GENERIC_CREDENTIAL_HINT` constants replace the
+  copy duplicated across `auth status`, `status`, and the four IMAP/SMTP probes. The custom
+  hint also names the operational requirement from `k-mail`: run that first action in an
+  idle tmux pane so the operator can type the password.
+- **Tests:** added `test_status_custom_account_is_configured` and
+  `test_doctor_skips_custom_account` so the branch can never silently disappear again.
+
 ## 0.8.0 — 2026-09-03
 
 - **BREAKING: `account_id` is now mandatory on every action.** The default-account

@@ -1,5 +1,6 @@
 """Admin — auth login/status/logout + reset/purge with faked HITL and probes."""
 
+import json
 import os
 
 import pytest
@@ -190,3 +191,57 @@ def test_purge_rejected(monkeypatch):
     assert data is None
     assert status == "rejected"
     assert config.CONFIG_DIR.exists()
+
+
+# ── custom accounts (Zimbra and other non-Google, non-Outlook providers) ───────
+
+
+def _seed_custom_account():
+    """Replace the fixture's accounts.json with a single custom account."""
+    config.ACCOUNTS_JSON_PATH.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "zimbra",
+                    "email": "user.name@polytechnique.edu",
+                    "display_name": "User NAME",
+                    "aliases": ["x"],
+                    "provider_type": "custom",
+                }
+            ]
+        )
+    )
+
+
+def test_status_custom_account_is_configured(monkeypatch):
+    """A custom account stores nothing, so it must never read as unconfigured."""
+    _seed_custom_account()
+    monkeypatch.setattr(
+        admin,
+        "_probe_imap",
+        lambda account_id: {
+            "reachable": True,
+            "auth_ok": False,
+            "error": admin.CUSTOM_PASSWORD_HINT,
+        },
+    )
+    monkeypatch.setattr(
+        admin,
+        "_probe_smtp",
+        lambda account_id: {"reachable": True, "error": admin.CUSTOM_PASSWORD_HINT},
+    )
+    state = admin.status()
+    zim = next(a for a in state["accounts"] if a["id"] == "zimbra")
+    assert zim["configured"] is True
+    assert zim["imap"]["error"] == admin.CUSTOM_PASSWORD_HINT
+    assert zim["smtp"]["error"] == admin.CUSTOM_PASSWORD_HINT
+    # The misleading generic hint must not leak onto a custom account.
+    assert admin.GENERIC_CREDENTIAL_HINT not in zim["imap"]["error"]
+    assert not any("zimbra" in issue for issue in state["issues"])
+
+
+def test_doctor_skips_custom_account(monkeypatch):
+    """doctor() must not report a missing stored password for a custom account."""
+    _seed_custom_account()
+    report = admin.doctor()
+    assert "zimbra" not in [row["id"] for row in report["accounts"]]

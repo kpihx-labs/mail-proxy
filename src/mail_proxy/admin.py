@@ -39,6 +39,49 @@ from .models import Status
 
 AdminResult = tuple[dict | None, Status, bool, str]
 
+# ── Credential guidance per provider type ─────────────────────────────────────
+#
+# Google and Microsoft accounts hold a credential: a password in `.env`, or an
+# OAuth2 token on disk. A missing one is therefore an `admin auth login` problem.
+#
+# Custom accounts (Zimbra, and anything that is neither Google nor Outlook) hold
+# NOTHING on disk by design: the password is requested once on the first `do`
+# action, then cached in the system keyring for 20 minutes (see `secrets.py`).
+# Pointing those accounts at `admin auth login` is wrong and misleading, so every
+# surface reporting credential state goes through `_credentials_hint`.
+GENERIC_CREDENTIAL_HINT = "Missing credentials — run 'mail-proxy admin auth login'."
+CUSTOM_PASSWORD_HINT = (
+    "Custom account (neither Google nor Outlook): the password is requested once "
+    "on the first 'do' action, then cached in the system keyring for 20 minutes. "
+    "Run that first action in an idle tmux pane so KpihX can type it (k-mail, "
+    "Zimbra password pattern)."
+)
+
+
+def _credentials_hint(account: "cfg.AccountDef") -> str:
+    """Return the credential guidance adapted to an account's provider type.
+
+    Custom accounts never store a credential, so the generic `admin auth login`
+    hint does not apply to them and would send the operator down a dead end.
+
+    Args:
+        account (AccountDef): The account whose guidance is wanted.
+
+    Returns:
+        str: The custom hint for custom accounts, the generic one otherwise.
+
+    Examples:
+        >>> z = cfg.AccountDef(id="z", email="a@b.com", imap=cfg.ImapEndpoint(host="i"), smtp=cfg.SmtpEndpoint(host="s"), provider_type="custom")
+        >>> _credentials_hint(z) == CUSTOM_PASSWORD_HINT
+        True
+        >>> g = cfg.AccountDef(id="g", email="a@b.com", imap=cfg.ImapEndpoint(host="i"), smtp=cfg.SmtpEndpoint(host="s"), provider_type="google")
+        >>> _credentials_hint(g) == GENERIC_CREDENTIAL_HINT
+        True
+    """
+    if account.provider_type == "custom":
+        return CUSTOM_PASSWORD_HINT
+    return GENERIC_CREDENTIAL_HINT
+
 
 def _mask(value: str) -> str:
     """Mask a secret, keeping only its head and tail.
@@ -341,7 +384,7 @@ def auth_status() -> dict:
             else {
                 "reachable": False,
                 "auth_ok": False,
-                "error": "Missing credentials — run 'mail-proxy admin auth login'.",
+                "error": _credentials_hint(a),
             }
         )
         smtp_probe = (
@@ -349,7 +392,7 @@ def auth_status() -> dict:
             if configured
             else {
                 "reachable": False,
-                "error": "Missing credentials — run 'mail-proxy admin auth login'.",
+                "error": _credentials_hint(a),
             }
         )
         accounts_state.append(
@@ -524,7 +567,7 @@ def _probe_account_imap(account: "cfg.AccountDef") -> dict[str, Any]:
             return {
                 "reachable": True,
                 "auth_ok": False,
-                "error": "Custom — password prompted on first do (keyring, 20 min TTL).",
+                "error": CUSTOM_PASSWORD_HINT,
             }
         except MailAPIError as exc:
             return {"reachable": False, "auth_ok": False, "error": str(exc)}
@@ -586,7 +629,7 @@ def _probe_account_smtp(account: "cfg.AccountDef") -> dict[str, Any]:
             server.quit()
             return {
                 "reachable": True,
-                "error": "Custom — password prompted on first do (keyring, 20 min TTL).",
+                "error": CUSTOM_PASSWORD_HINT,
             }
         except Exception as exc:  # noqa: BLE001
             return {"reachable": False, "error": str(exc)}
@@ -662,7 +705,7 @@ def _probe_imap(account_id: str | None) -> dict[str, Any]:
             return {
                 "reachable": True,
                 "auth_ok": False,
-                "error": "Custom — password prompted on first do (keyring, 20 min TTL).",
+                "error": CUSTOM_PASSWORD_HINT,
             }
         except Exception as exc:  # noqa: BLE001
             return {"reachable": False, "auth_ok": False, "error": str(exc)}
@@ -735,7 +778,7 @@ def _probe_smtp(account_id: str | None) -> dict[str, Any]:
             server.quit()
             return {
                 "reachable": True,
-                "error": "Custom — password prompted on first do (keyring, 20 min TTL).",
+                "error": CUSTOM_PASSWORD_HINT,
             }
         except Exception as exc:  # noqa: BLE001
             return {"reachable": False, "error": str(exc)}
@@ -977,7 +1020,7 @@ def doctor() -> dict:
                             "fix": "run 'mail-proxy admin auth login'",
                         }
                     )
-            else:
+            elif a.provider_type != "custom":
                 password = os.environ.get(f"{prefix}PASS", "")
                 if not password:
                     account_issues.append(
@@ -1054,6 +1097,11 @@ def status() -> dict:
                 from .oauth2 import load_token
 
                 configured = load_token(a.id) is not None
+            elif a.provider_type == "custom":
+                # Custom accounts store nothing on disk: the password is prompted
+                # on the first `do` action (keyring, 20 min TTL). A custom account
+                # is configured by construction, never "missing credentials".
+                configured = True
             else:
                 configured = bool(password)
             imap_probe: dict[str, Any] = {
@@ -1066,12 +1114,8 @@ def status() -> dict:
                 imap_probe = _probe_imap(a.id)
                 smtp_probe = _probe_smtp(a.id)
             else:
-                imap_probe["error"] = (
-                    "Missing credentials — run 'mail-proxy admin auth login'."
-                )
-                smtp_probe["error"] = (
-                    "Missing credentials — run 'mail-proxy admin auth login'."
-                )
+                imap_probe["error"] = _credentials_hint(a)
+                smtp_probe["error"] = _credentials_hint(a)
                 issues.append(f"{a.id}: no credentials configured")
             accounts_state.append(
                 {

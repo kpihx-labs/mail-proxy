@@ -2,14 +2,14 @@
 
 > **Status:** 🟢 **IMPLEMENTED — 36 actions.** This document is the authoritative architecture
 > contract for `mail-proxy`, the non-MCP IMAP/SMTP CLI built on the exact ADN of `tick-proxy`
-> (`$HOME/KpihX-Labs/tick_proxy`), itself built on the ADN of `tg-proxy`.
+> (`$HOME/Labs/KpihX-Labs/tick_proxy`), itself built on the ADN of `tg-proxy`.
 
 ---
 
 ## Mission
 
 Total refonte of the MCP `mail-mcp` (`$HOME/Work/AI/MCPs/mail_mcp`) into a non-MCP CLI proxy that
-follows **exactly** the `tick-proxy` model (`$HOME/KpihX-Labs/tick_proxy`):
+follows **exactly** the `tick-proxy` model (`$HOME/Labs/KpihX-Labs/tick_proxy`):
 
 - **Single binary, two namespaces** — `mail-proxy do <action>` (RPC) + `mail-proxy admin <action>` (always JSON)
 - **Flat kebab-case actions** — ONE level after `do`, pure JSON-RPC, payload inline or file
@@ -22,7 +22,7 @@ follows **exactly** the `tick-proxy` model (`$HOME/KpihX-Labs/tick_proxy`):
   SMTP via stdlib `smtplib`, HTML→text via `html2text`)
 - **NO Docker** — explicitly excluded (same decision as `tick-proxy`)
 
-**Location:** `$HOME/KpihX-Labs/mail-proxy/` — sibling of `tick_proxy/`.
+**Location:** `$HOME/Labs/KpihX-Labs/mail-proxy/` — sibling of `tick_proxy/`.
 
 ---
 
