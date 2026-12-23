@@ -16,18 +16,29 @@ Binding to port 0 lets the kernel hand out a guaranteed-free port instead.
 
 import json
 import logging
+import os
 import sys
 import threading
-import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, ClassVar
 
+from . import config
 from .exceptions import MailAPIError, MailProxyError
+from .hitl_backend import (
+    ApprovalError,
+    ApprovalRequest,
+    ApprovalResponse,
+    HitlProvider,
+    build_request,
+    provider_from_env,
+    rejection_response,
+    validate_edited_payload,
+)
 
 logger = logging.getLogger(__name__)
 
-HITL_TIMEOUT: int | None = 600  # seconds (None = wait forever)
+HITL_TIMEOUT: float | None = 600  # seconds (None = wait forever)
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 TEMPLATE_PATH = TEMPLATES_DIR / "hitl.html"
@@ -310,28 +321,17 @@ class HITLServer(BaseHTTPRequestHandler):
         return html
 
 
-def request_approval(action: str, payload: Any) -> HITLResponse:
-    """Open the HITL web form and block until the reviewer decides.
-
-    Args:
-        action (str): Action name shown in the form, e.g. `message-delete`.
-        payload (Any): The payload submitted for review (JSON-serialisable).
-
-    Returns:
-        HITLResponse: The decision, including the (possibly edited) payload.
-        A timeout produces `status="rejected"`.
-
-    Examples:
-        >>> request_approval("message-send", {"to": ["a@b.fr"]}).status
-        'approved'
-        >>> request_approval("raw", {"command": "STATUS"}).status  # user clicked Reject
-        'rejected'
-    """
-    req_id = str(uuid.uuid4())
+def _serve_local_review(
+    request: ApprovalRequest, timeout: float | None
+) -> HITLResponse:
+    """Serve the unchanged loopback review page for one canonical request."""
+    req_id = request.request_id
+    action = request.action
     event = threading.Event()
     req_context: dict[str, Any] = {
         "func_name": action,
-        "payload": payload,
+        "payload": request.payload,
+        "display_context": request.display_context,
         "event": event,
         "result": None,
     }
@@ -363,7 +363,7 @@ def request_approval(action: str, payload: Any) -> HITLResponse:
     except OSError:  # pragma: no cover - headless host
         logger.warning("Failed to open browser for HITL URL: %s", url)
 
-    if not event.wait(timeout=HITL_TIMEOUT):
+    if not event.wait(timeout=timeout):
         logger.warning("HITL timeout expired for %s (id=%s)", action, req_id)
         HITLServer.active_requests.pop(req_id, None)
         server.server_close()
@@ -375,3 +375,82 @@ def request_approval(action: str, payload: Any) -> HITLResponse:
     HITLServer.active_requests.pop(req_id, None)
     server.server_close()
     return result
+
+
+def _configured_timeout() -> float | None:
+    """Resolve HITL_TIMEOUT (env wins; module constant stays an override hook)."""
+    raw = os.environ.get(config.ENV_HITL_TIMEOUT)
+    if raw is not None and raw.strip():
+        try:
+            return float(raw)
+        except ValueError:
+            return HITL_TIMEOUT
+    return HITL_TIMEOUT
+
+
+def request_approval(
+    action: str,
+    payload: Any,
+    *,
+    locked_fields: tuple[str, ...] | list[str] = (),
+    actor: str = "",
+    rationale: str = "",
+    review_mode: str = "card",
+    risk_level: str = "medium",
+    display_context: dict[str, Any] | None = None,
+    provider: HitlProvider | None = None,
+) -> ApprovalResponse:
+    """Run one canonical HITL review and block until the provider decides.
+
+    The backend is selected by ``HITL_BACKEND`` (``local-web`` by default,
+    ``external`` for the universal approval service). Any provider failure,
+    signature mismatch, locked-field violation or timeout fails closed with a
+    rejected ``ApprovalResponse``.
+
+    Args:
+        action (str): Action name shown in the form, e.g. `message-delete`.
+        payload (Any): The payload submitted for review (JSON-serialisable dict).
+        locked_fields: Field paths that the reviewer may not modify.
+        actor: Identity requesting the approval.
+        rationale: Human-readable reason for the approval.
+        review_mode: One of `card`, `diff`, `text`.
+        risk_level: One of `low`, `medium`, `high`, `critical`.
+        display_context: Extra display enrichment data.
+        provider: Optional explicit provider (overrides env selection).
+
+    Returns:
+        ApprovalResponse: The signed decision, including the (possibly edited)
+        payload; `status="rejected"` on timeout or validation failure.
+    """
+    config.load_env()
+    timeout = _configured_timeout()
+    request_payload = payload if isinstance(payload, dict) else {"value": payload}
+    request = build_request(
+        action,
+        request_payload,
+        locked_fields=locked_fields,
+        actor=actor,
+        rationale=rationale,
+        review_mode=review_mode,
+        risk_level=risk_level,
+        display_context=display_context,
+        timeout=timeout,
+    )
+    active = provider if provider is not None else provider_from_env(timeout=timeout)
+    try:
+        response = active.request_approval(request)
+        response.request_id = request.request_id
+        validate_edited_payload(
+            request.original_payload, response.payload, request.locked_fields
+        )
+        return response
+    except ApprovalError as exc:
+        logger.warning(
+            "HITL approval failed for %s (id=%s): %s", action, request.request_id, exc
+        )
+        return rejection_response(request.request_id, f"HITL {exc}")
+    except MailProxyError as exc:
+        logger.warning("HITL configuration error for %s: %s", action, exc)
+        return rejection_response(
+            request.request_id, f"HITL configuration error: {exc}"
+        )

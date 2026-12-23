@@ -350,7 +350,12 @@ def _execute(
     if action.hitl:
         _inject_uid_resolution(params, action.name)
         _inject_zimbra_resolution(params, action.name)
-        response = request_approval(action.name, params)
+        response = request_approval(
+            action.name,
+            params,
+            locked_fields=preflight_identity_fields,
+            rationale=f"Execute {action.name}",
+        )
         if response.status == "rejected":
             if client is not None:
                 client.close()

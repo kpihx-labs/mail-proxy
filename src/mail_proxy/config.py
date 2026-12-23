@@ -31,6 +31,7 @@ import logging
 import os
 import shutil
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,66 @@ DEFAULT_TIMEOUT = 15.0
 ENV_TIMEOUT = "MAIL_TIMEOUT"
 DEFAULT_IMAP_PORT = 993
 DEFAULT_SMTP_PORT = 587
+
+# ── Universal HITL backend configuration (env / secrets-only .env) ──────────────
+ENV_HITL_BACKEND = "HITL_BACKEND"
+ENV_HITL_URL = "HITL_URL"
+ENV_HITL_TOKEN = "HITL_TOKEN"
+ENV_HITL_SIGNING_SECRET = "HITL_SIGNING_SECRET"
+ENV_HITL_TIMEOUT = "HITL_TIMEOUT"
+DEFAULT_HITL_BACKEND = "local-web"
+DEFAULT_HITL_TIMEOUT = 600.0
+
+
+@dataclass(frozen=True)
+class HitlConfig:
+    """Resolved configuration for the universal HITL boundary.
+
+    Attributes:
+        backend: ``"local-web"`` (legacy loopback UI) or ``"external"``.
+        url: Base URL of the external approval service.
+        token: Bearer token for the external approval service.
+        signing_secret: HMAC-SHA256 secret used to verify signed decisions.
+        timeout: Approval wait in seconds; ``None`` means wait indefinitely.
+    """
+
+    backend: str = DEFAULT_HITL_BACKEND
+    url: str = ""
+    token: str = ""
+    signing_secret: str = ""
+    timeout: float | None = DEFAULT_HITL_TIMEOUT
+
+
+def hitl_config() -> HitlConfig:
+    """Read the HITL backend settings from the environment (including .env).
+
+    Returns:
+        HitlConfig: The resolved settings; defaults to the legacy local-web UI.
+
+    Raises:
+        MailProxyError: When HITL_BACKEND is neither local-web nor external.
+    """
+    load_env()
+    backend = os.environ.get(ENV_HITL_BACKEND, DEFAULT_HITL_BACKEND).strip().lower()
+    if backend not in ("local-web", "external"):
+        raise MailProxyError(
+            f"Unknown HITL_BACKEND={backend!r} (expected 'local-web' or 'external')."
+        )
+    raw_timeout = os.environ.get(ENV_HITL_TIMEOUT)
+    timeout: float | None = DEFAULT_HITL_TIMEOUT
+    if raw_timeout is not None and raw_timeout.strip():
+        try:
+            timeout = float(raw_timeout)
+        except ValueError:
+            timeout = DEFAULT_HITL_TIMEOUT
+    return HitlConfig(
+        backend=backend,
+        url=os.environ.get(ENV_HITL_URL, ""),
+        token=os.environ.get(ENV_HITL_TOKEN, ""),
+        signing_secret=os.environ.get(ENV_HITL_SIGNING_SECRET, ""),
+        timeout=timeout,
+    )
+
 
 # ── Email domain → IMAP/SMTP endpoint auto-detection ───────────────────────────
 #
