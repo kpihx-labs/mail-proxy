@@ -31,7 +31,7 @@ from .hitl import request_approval
 from .logger import setup_logging
 from .models import Status, Verification, ok, rejected
 
-AUTOSAVE_DIR = Path("/tmp/mail-proxy-autosave")
+AUTOSAVE_DIR = Path("/var/tmp/mail-proxy-autosave")
 
 app = typer.Typer(
     name="mail-proxy",
@@ -133,7 +133,7 @@ def output_rejection(comment: str, edited: bool, fmt: str = "json") -> None:
 
 
 def _autosave(action: str, result: dict) -> Path:
-    """Write the envelope to /tmp/mail-proxy-autosave and return the path.
+    """Write the envelope to /var/tmp/mail-proxy-autosave and return the path.
 
     Args:
         action (str): The action name, used in the file name.
@@ -144,9 +144,9 @@ def _autosave(action: str, result: dict) -> Path:
 
     Examples:
         >>> _autosave("message-send", {"meta": {}, "data": {}})
-        PosixPath('/tmp/mail-proxy-autosave/message-send_20260812_112403.json')
+        PosixPath('/var/tmp/mail-proxy-autosave/message-send_20260812_112403.json')
         >>> _autosave("inbox-check", {"meta": {}, "data": []})
-        PosixPath('/tmp/mail-proxy-autosave/inbox-check_20260812_112500.json')
+        PosixPath('/var/tmp/mail-proxy-autosave/inbox-check_20260812_112500.json')
     """
     AUTOSAVE_DIR.mkdir(parents=True, exist_ok=True)
     path = AUTOSAVE_DIR / f"{action}_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.json"

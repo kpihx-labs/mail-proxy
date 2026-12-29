@@ -406,7 +406,7 @@ Every response carries a `meta` section:
 ```
 
 `stdout` is **pure JSON** — logs and HITL prompts go to `stderr`, so `mail-proxy do … | jq` always
-works. Every execution also autosaves to `/tmp/mail-proxy-autosave/{action}_{timestamp}.json`.
+works. Every execution also autosaves to `/var/tmp/mail-proxy-autosave/{action}_{timestamp}.json`.
 
 ---
 

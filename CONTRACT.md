@@ -17,7 +17,7 @@ follows **exactly** the `tick-proxy` model (`$HOME/Labs/KpihX-Labs/tick_proxy`):
 - **Docstring-driven `--help`** — the docstring IS the documentation (single source of truth);
   **≥3 real examples per action docstring** (KπX rule 2026-08-12), more for the escape hatch
 - **HITL web UI** — destructive, content-writing and secret-touching operations require human approval
-- **Autosave** — every `do` execution snapshots to `/tmp/mail-proxy-autosave/`
+- **Autosave** — every `do` execution snapshots to `/var/tmp/mail-proxy-autosave/`
 - **Python + uv + Typer + Pydantic + Rich** — same stack as `tick-proxy` (IMAP via `imapclient`,
   SMTP via stdlib `smtplib`, HTML→text via `html2text`)
 - **NO Docker** — explicitly excluded (same decision as `tick-proxy`)
@@ -143,7 +143,7 @@ injection remains possible without any magic.
 password of the (default) account. Checked **once** at the start of any `do` command; the error
 names the missing keys and points to `mail-proxy admin setup`.
 
-**Autosave:** every `do` execution writes `/tmp/mail-proxy-autosave/{action}_{YYYYmmdd_HHMMSS}.json`.
+**Autosave:** every `do` execution writes `/var/tmp/mail-proxy-autosave/{action}_{YYYYmmdd_HHMMSS}.json`.
 When `-o` is given, the file path is printed instead of the autosave path (both are always written).
 
 ---
@@ -516,7 +516,7 @@ mail-proxy
        ▼
 ┌────────────────────────────────────────────────────────────────┐
 │  ~/.config/mail-proxy/.env                                      │
-│  /tmp/mail-proxy-autosave/{action}_{timestamp}.json             │
+│  /var/tmp/mail-proxy-autosave/{action}_{timestamp}.json             │
 └────────────────────────────────────────────────────────────────┘
 ```
 
